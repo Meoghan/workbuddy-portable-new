@@ -6,7 +6,7 @@
     「归档」目录   ← refresh（安装器残留的 41 字节调试串）
 
 为什么不搬其余 6 个文件（主程序 app.asar 里能逐条查到）：
-    installRoot = <程序根>（resolveWindowsInstallLayout：execPath 上两级是
+    installRoot = E:\\WorkBuddy（resolveWindowsInstallLayout：execPath 上两级是
     "versions" 时 installRoot = dirname(dirname)）。以下文件被运行时按
     existsSync(join(installRoot, X)) 探测，搬走 = 行为变化：
       Uninstall WorkBuddy.exe      getCurrentInstallLayout() -> 'nsis-user'，
@@ -29,6 +29,7 @@ import os
 import shutil
 import subprocess
 import sys
+import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -268,15 +269,23 @@ def verify():
             pass
     if rc != 0:
         problems.append('启动器 --print rc=%d' % rc)
-    # 版本号不写死：只校验前缀行存在，具体版本由启动器自己选
+    # 版本号不写死：只校验前缀行存在，具体版本由启动器自己选。
     for key in ('位置：' + ROOT, 'DATA=' + os.path.join(ROOT, '.workbuddy')):
         if key not in out:
             problems.append('--print 缺少预期行 [%s]' % key)
-    _m = re.search(r'DEVICE_ID=([0-9a-fA-F-]{36})', out)
     if '程序：' not in out:
         problems.append('--print 缺少「程序：」行')
-    if not _m or not re.match(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', _m.group(1).lower()):
-        problems.append('DEVICE_ID 不是合法 GUID')
+    device_file = os.path.join(ROOT, '.workbuddy', 'device-id')
+    expected_device_id = ''
+    if os.path.isfile(device_file):
+        expected_device_id = open(device_file, 'r', encoding='utf-8', errors='ignore').read().strip()
+    try:
+        uuid.UUID(expected_device_id)
+    except (ValueError, AttributeError):
+        problems.append('本盘 device-id 缺失或不合法')
+    else:
+        if expected_device_id not in out:
+            problems.append('DEVICE_ID 与本盘 device-id 不一致')
     if 'CONFIG=' + os.path.join(ROOT, '.workbuddy') not in out:
         problems.append('CONFIG 未指向本盘 .workbuddy')
     for line in out.splitlines():
@@ -285,12 +294,12 @@ def verify():
     if err.strip():
         problems.append('启动器 stderr：' + err.strip()[:200])
 
-    # 2) 便携标记必须仍是程序根
+    # 2) 便携标记必须是固定令牌，不能写入当前盘符或绝对路径。
     marker = os.path.join(ROOT, '.workbuddy', '.wb-portable.marker')
     if os.path.isfile(marker):
         val = open(marker, 'rb').read().decode('utf-8', 'ignore').strip()
-        if val != ROOT:
-            problems.append('marker=%r 应为 %r' % (val, ROOT))
+        if val != 'WB-PORTABLE-1':
+            problems.append('marker=%r 应为 %r' % (val, 'WB-PORTABLE-1'))
         else:
             notes.append('marker：%s' % val)
     else:

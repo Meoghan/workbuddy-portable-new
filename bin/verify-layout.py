@@ -10,7 +10,6 @@ installRoot = 上两级；否则 installRoot = execPath 所在目录。
 """
 import importlib.util
 import os
-import re
 import struct
 import subprocess
 import sys
@@ -75,27 +74,22 @@ def notice(msg):
 def _verkey(name):
     """把 '5.13.1' / '22.23.4-6' 之类拆成整数列表，用于数值比较。
 
-    为什么必须这么做：字符串降序会把 '9.9.9' 排在 '10.0.0' 前面（'1' < '9'），
-    于是校验器算出的版本与启动器不同，报一个假 FAIL。启动器侧早已按数值比较，
-    校验器侧必须同口径 —— 两边答案不一致，校验本身就失去意义。
+    字符串降序会把 '9.9.9' 排在 '10.0.0' 前面（'1' < '9'），于是校验器算出的
+    版本与启动器不同，报一个假 FAIL。启动器早已按数值比较，校验器必须同口径。
     """
     return [int(x) if x.isdigit() else -1 for x in re.split(r'[._\-]', name)]
 
 
 def find_app(versions_dir, record=None):
-    """选出「当前版本」目录，口径与 启动器\\启动 WorkBuddy.cmd 完全一致：
+    """选出「当前版本」目录，口径与 启动器\启动 WorkBuddy.cmd 完全一致：
 
-      1. activation.record 第 4 行 = 主程序自己维护的当前健康版本（升级/回滚都改它）
+      1. activation.record 第 4 行 = 主程序自己维护的当前健康版本
       2. 该文件缺失或无效时，枚举 versions\\* 按「主.次.修订」数值取最大
       3. 没有 WorkBuddy-app.exe 的目录一律跳过（解压中断的残留）
-
-    绝不能只用 os.listdir 排序：字符串降序在 10.x 会选回旧版，校验器就会
-    和启动器得出不同结论，白白报错。
     """
     if not os.path.isdir(versions_dir):
         return None
 
-    # 1) activation.record 第 4 行
     if record and os.path.isfile(record):
         try:
             with open(record, 'r', encoding='utf-8', errors='replace') as fh:
@@ -109,7 +103,6 @@ def find_app(versions_dir, record=None):
         except OSError:
             pass
 
-    # 2) 数值兜底
     try:
         names = sorted(os.listdir(versions_dir), key=_verkey, reverse=True)
     except OSError:
@@ -156,7 +149,6 @@ def main():
         print('  ' + '-' * 56)
 
     # ---------- 1. 判定布局 ----------
-    # record 的候选位置与启动器一致：先 程序\activation.record，再 根\activation.record
     _new_rec = os.path.join(ROOT, '程序', 'activation.record')
     _old_rec = os.path.join(ROOT, 'activation.record')
     app_new = find_app(os.path.join(ROOT, '程序', 'versions'), _new_rec)
@@ -200,10 +192,7 @@ def main():
         fail('app.asar 缺失：%s' % os.path.join(app_dir, 'resources', 'app.asar'))
 
     # ---------- 3. 根目录残留 ----------
-    # 开源初始版在根目录多出这些仓库文件，都属正常，不算「未归类残留」
-    allowed = {'WorkBuddy.lnk', 'nul',
-               '.gitignore', '.gitattributes', 'LICENSE', 'README.md',
-               '首次使用.cmd'}
+    allowed = {'WorkBuddy便携版.exe', 'WorkBuddy.lnk', 'nul'}
     if layout == 'old':
         allowed |= set(PROG_FILES) | {'share-target'}
     try:
@@ -223,22 +212,22 @@ def main():
     marker = os.path.join(ROOT, '.workbuddy', '.wb-portable.marker')
     if os.path.isfile(marker):
         val = open(marker, 'rb').read().decode('utf-8', 'replace').strip()
-        if os.path.normcase(val).rstrip('\\') == os.path.normcase(ROOT):
-            good('便携标记指向本根：%s' % val)
+        if val == 'WB-PORTABLE-1':
+            good('便携标记：%s（盘符无关）' % val)
+        elif os.path.normcase(val).rstrip('\\') == os.path.normcase(ROOT):
+            notice('便携标记仍是旧式绝对路径：%s（正式启动器会自动归一为 WB-PORTABLE-1）' % val)
         else:
             fail('便携标记内容不符：%r（应为 %r）' % (val, ROOT))
     else:
         fail('便携标记缺失：%s' % marker)
 
     # ---------- 4.5 维护件齐全 ----------
-    # 这些不是启动必需，但少了就意味着「日志无人回收 / 没法自检 / 快捷方式不会自愈」，
-    # 属于要提前发现的问题，所以按失败处理。
     maint = [
         ('启动准备器', os.path.join(HERE, 'boot-prep.ps1')),
         ('日志回收器', os.path.join(HERE, 'prune-logs.py')),
         ('布局校验器', os.path.join(HERE, 'verify-layout.py')),
-        ('快捷方式目标判定', os.path.join(HERE, 'lnk-target.py')),
-        ('图标自愈', os.path.join(HERE, 'fix-lnk-icon.py')),
+        ('盘符路径修复', os.path.join(HERE, 'fix-drive-paths.py')),
+        ('本机版本升级', os.path.join(HERE, 'upgrade-from-local.ps1')),
     ]
     missing = [n for n, p in maint if not os.path.isfile(p)]
     if missing:
@@ -246,92 +235,42 @@ def main():
     else:
         good('维护脚本齐全（%d 件）' % len(maint))
 
-    # ---------- 5. 启动器 --print ----------
-    lp = launcher_path()
-    if not lp:
-        fail('找不到启动器')
+    # ---------- 5. 正式启动器 ----------
+    dev1 = os.path.join(ROOT, '.workbuddy', 'device-id')
+    dev2 = os.path.join(ROOT, '.workbuddy', 'device-id.machine')
+    try:
+        a = open(dev1, 'r', encoding='utf-8').read().strip()
+        b = open(dev2, 'r', encoding='utf-8').read().strip()
+    except OSError as e:
+        fail('无法读取设备身份：%s' % e)
     else:
-        good('启动器：%s' % lp)
-        try:
-            r = subprocess.run(['cmd', '/c', lp, '--print'],
-                               capture_output=True, timeout=300)
-            out = r.stdout.decode('gbk', 'replace')
-            kv = {}
-            for line in out.splitlines():
-                s = line.strip()
-                for key in ('位置：', '程序：', '数据：', 'CONFIG=', 'DEVICE_ID='):
-                    if s.startswith(key):
-                        kv[key.rstrip('：=')] = s[len(key):].strip()
-            if r.returncode != 0:
-                fail('启动器 --print 返回 %d' % r.returncode)
-            if os.path.normcase(kv.get('位置', '')) != os.path.normcase(ROOT):
-                fail('启动器识别的位置=%r，应为 %r' % (kv.get('位置'), ROOT))
-            else:
-                good('启动器识别位置：%s' % kv['位置'])
-            if os.path.normcase(kv.get('程序', '')) != os.path.normcase(app_dir):
-                fail('启动器识别的程序=%r，应为 %r' % (kv.get('程序'), app_dir))
-            else:
-                good('启动器识别的程序：%s' % kv['程序'])
-            if os.path.normcase(kv.get('数据', '')) != os.path.normcase(os.path.join(ROOT, '.workbuddy')):
-                fail('启动器识别的数据目录=%r' % kv.get('数据'))
-            else:
-                good('数据目录：%s' % kv['数据'])
-            # 开源版身份由本盘首次运行随机生成，这里只校验「是合法 GUID」
-            # 且 device-id 与 device-id.machine 同值 —— 不再比对某个固定常量。
-            _dev = (kv.get('DEVICE_ID') or '').strip().lower()
-            _guid = re.match(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', _dev)
-            if not _guid:
-                fail('DEVICE_ID=%r 不是合法 GUID（应为首次运行生成的 UUID）' % _dev)
-            else:
-                good('DEVICE_ID：%s' % _dev)
-        except subprocess.TimeoutExpired:
-            fail('启动器 --print 超时')
+        if not a or a != b:
+            fail('device-id 与 device-id.machine 不一致')
+        else:
+            good('设备身份文件一致：%s' % a)
 
-    # ---------- 6. 两个快捷方式 ----------
-    # 期望的启动目标由 lnk-target.py 决定：UI 启动卡优先，cmd 兜底
-    try:
-        _spec = importlib.util.spec_from_file_location(
-            'lnk_target', os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                       'lnk-target.py'))
-        _lt = importlib.util.module_from_spec(_spec)
-        _spec.loader.exec_module(_lt)
-        want = _lt.resolve(ROOT)
-    except Exception as e:
-        want = None
-        fail('无法解析期望的启动目标：%r' % (e,))
-
-    # 位置由 lnk-target.lnk_paths() 决定（程序根一个 + 盘根一个）。
-    # 不能写成 ROOT + '.lnk' —— 那只在原项目目录名恰为 WorkBuddy 时才碰巧对上。
-    try:
-        lnk_list = _lt.lnk_paths(ROOT)
-    except Exception:
-        lnk_list = [os.path.join(ROOT, 'WorkBuddy.lnk')]
-    for p in lnk_list:
-        info = lnk_flags(p)
-        if info is None:
-            notice('快捷方式不存在：%s' % p)
+    drive_root = os.path.splitdrive(ROOT)[0] + os.sep
+    launchers = [
+        os.path.join(ROOT, 'WorkBuddy便携版.exe'),
+        os.path.join(drive_root, 'WorkBuddy便携版.exe'),
+    ]
+    for p in launchers:
+        if not os.path.isfile(p):
+            fail('正式启动器不存在：%s' % p)
             continue
-        has_idl, show, text = info
-        name = os.path.basename(p)
-        if not has_idl:
-            fail('%s 缺 IDList（双击可能无反应）' % name)
+        size = os.path.getsize(p)
+        if size < 100 * 1024:
+            fail('正式启动器体积异常：%s（%d 字节）' % (p, size))
+            continue
+        try:
+            magic = open(p, 'rb').read(2)
+        except OSError as e:
+            fail('无法读取正式启动器：%s（%s）' % (p, e))
+            continue
+        if magic != b'MZ':
+            fail('正式启动器不是有效 PE 程序：%s' % p)
         else:
-            good('%s：IDList 完整' % name)
-        if '.ico' not in text:
-            fail('%s 未设置图标' % name)
-        else:
-            good('%s：已设图标' % name)
-        if want:
-            needle = os.path.basename(want['script'])
-            if needle not in text:
-                fail('%s 未指向 %s' % (name, needle))
-            else:
-                good('%s：指向 %s' % (name, needle))
-            if show != want['show_cmd']:
-                fail('%s ShowCommand=%d，应为 %d（否则双击会弹控制台）'
-                     % (name, show, want['show_cmd']))
-            else:
-                good('%s：ShowCommand=%d（不弹黑框）' % (name, show))
+            good('正式启动器：%s（%d 字节）' % (p, size))
 
     return finish()
 

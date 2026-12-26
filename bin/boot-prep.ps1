@@ -42,17 +42,15 @@ if (-not (Test-Path -LiteralPath $temp)) { New-Item -ItemType Directory -Path $t
 $stampFile = Join-Path $temp 'prep.stamp'
 $CMP = [System.StringComparison]::OrdinalIgnoreCase
 
-# 设备身份以本盘 .workbuddy\device-id 为准（开源版不写死任何人的 ID）。
-# 文件缺失时现场调 init-portable.ps1 生成随机 GUID —— 这样下面闸门的 devOk
-# 判定永远有基准，不会因为「没有 ID」每轮都误判成需要自愈。
+# 设备身份以本盘 .workbuddy\device-id 为准；仓库不写死任何人的 ID。
+# 文件缺失时现场调用 init-portable.ps1 生成新 GUID，避免复制开源壳后带着固定值。
+$DEV_ID = ''
 $idPath = Join-Path $udata 'device-id'
 if (-not (Test-Path -LiteralPath $idPath)) {
     $initScript = Join-Path $bin 'init-portable.ps1'
     if (Test-Path -LiteralPath $initScript) { try { & $initScript -Root $Root -Identity -Quiet } catch { } }
 }
-$DEV_ID = ''
 if (Test-Path -LiteralPath $idPath) { try { $DEV_ID = ([System.IO.File]::ReadAllText($idPath)).Trim() } catch { } }
-
 
 function Say([string]$m) { if (-not $Quiet) { Write-Output $m } }
 

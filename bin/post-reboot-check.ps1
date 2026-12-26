@@ -20,7 +20,7 @@ if (-not (Test-Path (Join-Path $ROOT '.workbuddy\.wb-portable.marker'))) {
     }
 }
 $DATA  = Join-Path $ROOT '.workbuddy'
-# 本盘自己的设备 ID（首次运行由 init-portable.ps1 随机生成，不是写死的常量）
+# 设备 ID 由 init-portable.ps1 在本盘首次运行时生成，这里只读取本盘值。
 $FIXED = ''
 $idRef = Join-Path $DATA 'device-id'
 if (Test-Path -LiteralPath $idRef) { try { $FIXED = ([System.IO.File]::ReadAllText($idRef)).Trim() } catch { } }

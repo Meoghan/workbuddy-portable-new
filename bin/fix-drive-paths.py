@@ -21,8 +21,8 @@
   以及日志里最近一次真实上报的 machineId 一起打出来，便于确认是否真的独立。
 
 用法：
-  python fix-drive-paths.py --root D:\\WorkBuddy            # 修正（启动器每次启动前调用）
-  python fix-drive-paths.py --root D:\\WorkBuddy --check     # 只体检，不写盘
+  python fix-drive-paths.py --root E:\\WorkBuddy            # 修正（启动器每次启动前调用）
+  python fix-drive-paths.py --root E:\\WorkBuddy --check     # 只体检，不写盘
 正常时零输出、零改动。幂等，可重复执行。
 """
 

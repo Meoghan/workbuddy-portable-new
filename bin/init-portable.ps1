@@ -132,8 +132,8 @@ foreach ($d in $dirs) {
 
 # ---------- 5. 便携标记 ----------
 $marker = Join-Path $data '.wb-portable.marker'
-if ((Read-Tiny $marker) -ne $Root) {
-    Write-Tiny $marker $Root | Out-Null
+if ((Read-Tiny $marker) -ne 'WB-PORTABLE-1') {
+    Write-Tiny $marker 'WB-PORTABLE-1' | Out-Null
     Say 'INIT marker   已写入'
 }
 

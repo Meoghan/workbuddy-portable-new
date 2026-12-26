@@ -1,30 +1,12 @@
 # -*- coding: utf-8 -*-
 """逐个测量启动器各步骤的墙钟耗时，找出真正拖慢启动的环节。
 只读/幂等操作，不杀进程、不启动主程序。"""
-import os, re, sys, time, subprocess, shutil
+import os, sys, time, subprocess, shutil
 
-# 程序根由本文件位置推导（bin\ 的上一级），不写死盘符
-ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+ROOT = r"E:\WorkBuddy"
 DATA = os.path.join(ROOT, ".workbuddy")
 BIN = os.path.join(ROOT, "bin")
-
-
-def _pick_appdir():
-    """挑 versions 下版本号最大的、含 WorkBuddy-app.exe 的目录。"""
-    root = os.path.join(ROOT, "程序", "versions")
-    best = None
-    if os.path.isdir(root):
-        for n in os.listdir(root):
-            d = os.path.join(root, n)
-            if not os.path.isfile(os.path.join(d, "WorkBuddy-app.exe")):
-                continue
-            key = tuple(int(x) for x in re.findall(r"\d+", n)[:3])
-            if best is None or key > best[0]:
-                best = (key, d)
-    return best[1] if best else os.path.join(root, "")
-
-
-APPDIR = _pick_appdir()
+APPDIR = os.path.join(ROOT, "程序", "versions", "5.12.3")
 TEMP = os.path.join(ROOT, "data", "temp")
 PS = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
 LOGDIR = os.path.join(DATA, "logs")

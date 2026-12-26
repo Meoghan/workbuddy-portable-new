@@ -171,8 +171,8 @@ foreach ($f in $targets) {
 $DS = '\'
 $DD = '\' + '\'
 # 必须是完整根目录，不能只取 Leaf。
-# 2026-12-09 事故：程序搬进 app\ 后 Root=<根>\app，Leaf 变成 "app"，
-# 拼出来的目标是 <盘>:\app\.workbuddy（少了 WorkBuddy\），45 条插件安装路径全被写坏，
+# 2026-12-09 事故：程序搬进 app\ 后 Root=E:\WorkBuddy\app，Leaf 变成 "app"，
+# 拼出来的目标是 E:\app\.workbuddy（少了 WorkBuddy\），45 条插件安装路径全被写坏，
 # daemon 校验 "outside the store" 后退出，界面全白。每次启动都会重犯一次。
 $rootPrefix = $Root
 
@@ -276,8 +276,8 @@ if ((Test-Path -LiteralPath $fixer) -and $py) {
 $driveLetter = $Root.Substring(0, 1)
 
 # 要扫三处：程序根 app\、外层的 <盘>:\WorkBuddy、以及驱动器根。
-# 2026-12-08 踩过的坑：U 盘根目录还放着另一个旧的 .lnk，它的
-# IconLocation 里是别的盘符 + 已改名的图标，
+# 2026-12-08 踩过的坑：U 盘根目录还放着另一个 E:\WorkBuddy.lnk，它的
+# IconLocation 是 F:\WorkBuddy\workbuddy-mono.ico（机房的盘符 + 已改名的图标），
 # 而这里只扫 $Root，于是每次自愈都漏掉它，用户看到的永远是白纸图标。
 # 2026-12-09 补充：$Root 是 app\，目录内的 lnk 在外层，必须单独加进来。
 $lnkDirs = @($Root)

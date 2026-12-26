@@ -24,10 +24,7 @@ if (-not (Test-Path (Join-Path $ROOT '.workbuddy\.wb-portable.marker'))) {
 $DOT   = Join-Path $env:USERPROFILE '.workbuddy'
 # 旧安装位置（本机版 / 机房 D 版空壳）不再写死：可用 -ShellDir 指定，否则按常见位置探测。
 if (-not $ShellDir) {
-    $cands = @()
-    if ($env:LOCALAPPDATA) { $cands += (Join-Path $env:LOCALAPPDATA 'Programs\WorkBuddy') }
-    if ($env:ProgramFiles) { $cands += (Join-Path $env:ProgramFiles 'WorkBuddy') }
-    foreach ($c in $cands) {
+    foreach ($c in @('D:\新建文件夹\WorkBuddy', 'D:\WorkBuddy')) {
         if (Test-Path -LiteralPath $c) { $ShellDir = $c; break }
     }
 }

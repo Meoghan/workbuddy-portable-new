@@ -5,10 +5,13 @@
 # ---- 程序本体：1.4 GB，著作权属官方，绝不入库 ----
 /程序/*
 !/程序/.gitkeep
+!/程序/versions/
+!/程序/versions/.gitkeep
 
 # ---- 便携配置与会话：每块盘自己生成，随人而异 ----
 /.workbuddy/*
 !/.workbuddy/.gitkeep
+!/.workbuddy/.wb-portable.marker
 # 配置模板（不含任何真实值，可入库给他人参考）
 !/.workbuddy/portable.conf.example
 
@@ -49,3 +52,6 @@ desktop.ini
 *.secret
 *.key
 !bin/wbui.dll
+
+# ---- 本地构建产物 ----
+/launcher/artifacts/
